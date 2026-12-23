@@ -1,0 +1,746 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GAME TODO - FIRST PERSON PK</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;background:#07111f;color:#eaf5ff;
+  font-family:Arial,"Noto Sans JP",sans-serif;
+}
+header{
+  padding:20px;text-align:center;background:#0d1c30;
+  border-bottom:1px solid #24476b;
+}
+h1{margin:0;color:#4ddcff;letter-spacing:2px}
+main{max-width:1250px;margin:auto;padding:18px}
+.panel{
+  background:#102238;border:1px solid #254765;
+  border-radius:12px;padding:18px;margin-bottom:18px;
+}
+h2{color:#55d9ff;margin-top:0}
+.stats{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));
+  gap:10px;
+}
+.stat{
+  background:#09182a;padding:14px;border-radius:9px;
+  text-align:center;border:1px solid #23415e;
+}
+.stat strong{display:block;color:#53ddff;font-size:23px;margin-top:5px}
+input,button{
+  padding:11px;border-radius:7px;border:1px solid #355675;
+  font-size:15px;
+}
+input{background:#071525;color:white}
+button{
+  cursor:pointer;background:#087eae;color:white;
+  font-weight:bold;border:0;
+}
+button:hover{background:#10a8dc}
+button:disabled{opacity:.4;cursor:not-allowed}
+.addrow{display:flex;gap:8px}
+.addrow input{flex:1;min-width:0}
+.task{
+  display:flex;align-items:center;gap:10px;
+  padding:12px;margin-top:8px;background:#09182a;border-radius:8px;
+}
+.task span{flex:1;overflow-wrap:anywhere}
+.delete{background:#a8324b}
+.small{font-size:13px;color:#a9c5dc}
+#xpbar{
+  height:12px;background:#24384e;border-radius:20px;
+  overflow:hidden;margin-top:8px;
+}
+#xpfill{height:100%;width:0;background:#38d9ff;transition:width .3s}
+#game3d{
+  width:100%;height:520px;background:#050b14;
+  border-radius:10px;overflow:hidden;position:relative;
+}
+#game3d canvas{display:block;width:100%;height:100%}
+.gameoverlay{
+  position:absolute;left:12px;top:12px;pointer-events:none;
+  background:#07111fcc;padding:10px;border-radius:8px;
+  font-size:13px;
+}
+#aimInfo{
+  position:absolute;right:12px;top:12px;
+  background:#07111fcc;padding:10px;border-radius:8px;
+  font-size:13px;
+}
+.gamecontrols{
+  display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;
+  align-items:center;
+}
+#message{color:#57e1ff;font-weight:bold;min-height:25px;margin-top:10px}
+.upgrades{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;
+}
+.upgrade{background:#09182a;padding:14px;border-radius:9px}
+.upgrade button{width:100%;margin-top:10px}
+.chests{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;
+}
+.chest{background:#09182a;padding:14px;border-radius:9px;text-align:center}
+.chest button{width:100%;margin-top:8px}
+#loot{color:#ffe27a;font-weight:bold;min-height:25px;margin-top:12px}
+#collection{display:flex;flex-wrap:wrap;gap:8px}
+.item{background:#09182a;padding:9px 12px;border-radius:8px}
+@media(max-width:600px){
+  #game3d{height:390px}
+  main{padding:10px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>GAME TODO</h1>
+  <div class="small">FIRST PERSON PENALTY KICK</div>
+</header>
+
+<main>
+<section class="panel">
+  <h2>PLAYER STATUS</h2>
+  <div class="stats">
+    <div class="stat">LEVEL<strong id="level">1</strong></div>
+    <div class="stat">POINT<strong id="points">0</strong></div>
+    <div class="stat">完了タスク<strong id="completed">0</strong></div>
+    <div class="stat">残りタスク<strong id="remaining">0</strong></div>
+    <div class="stat">PK成功<strong id="goals">0</strong></div>
+    <div class="stat">PK成功率<strong id="rate">0%</strong></div>
+  </div>
+  <p>経験値：<span id="xptext">0 / 100</span></p>
+  <div id="xpbar"><div id="xpfill"></div></div>
+</section>
+
+<section class="panel">
+  <h2>TO DO LIST</h2>
+  <div class="addrow">
+    <input id="taskInput" placeholder="やることを入力">
+    <button id="addTask">追加</button>
+  </div>
+  <div id="taskList"></div>
+</section>
+
+<section class="panel">
+  <h2>⚽ PENALTY KICK</h2>
+  <p class="small">
+    ゴールの狙いたい場所をクリックして、シュートボタンを押そう。
+    一人称視点でゴールを狙うPKゲーム！
+  </p>
+  <div id="game3d">
+    <div class="gameoverlay">FIRST PERSON VIEW<br>ゴールをクリックして狙う</div>
+    <div id="aimInfo">狙い：未設定</div>
+  </div>
+  <div class="gamecontrols">
+    <button id="shootBtn" disabled>⚽ シュート！ (10P)</button>
+    <button id="resetAim">狙いをリセット</button>
+    <span class="small">シュートすると10P消費 / ゴール成功で20P獲得</span>
+  </div>
+  <div id="message">3Dスタジアムを準備中...</div>
+</section>
+
+<section class="panel">
+  <h2>PLAYER TRAINING</h2>
+  <p class="small">ポイントを消費して選手の能力を強化しよう。</p>
+  <div class="upgrades">
+    <div class="upgrade">
+      <strong>💥 キック力 Lv.<span id="powerLv">1</span></strong>
+      <p class="small">ボールの速度が上昇する。</p>
+      <button id="powerBtn">強化する</button>
+    </div>
+    <div class="upgrade">
+      <strong>🎯 精度 Lv.<span id="accuracyLv">1</span></strong>
+      <p class="small">狙った場所に飛びやすくなる。</p>
+      <button id="accuracyBtn">強化する</button>
+    </div>
+    <div class="upgrade">
+      <strong>🌀 カーブ Lv.<span id="curveLv">1</span></strong>
+      <p class="small">ボールに変化をつけやすくなる。</p>
+      <button id="curveBtn">強化する</button>
+    </div>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>🎁 TREASURE CHEST</h2>
+  <div class="chests">
+    <div class="chest">
+      <div style="font-size:35px">📦</div>
+      <strong>普通の宝箱</strong>
+      <p>50ポイント</p>
+      <button id="normalChest">開ける</button>
+    </div>
+    <div class="chest">
+      <div style="font-size:35px">🎁</div>
+      <strong>レア宝箱</strong>
+      <p>150ポイント</p>
+      <button id="rareChest">開ける</button>
+    </div>
+    <div class="chest">
+      <div style="font-size:35px">💎</div>
+      <strong>伝説の宝箱</strong>
+      <p>300ポイント</p>
+      <button id="legendChest">開ける</button>
+    </div>
+  </div>
+  <div id="loot"></div>
+</section>
+
+<section class="panel">
+  <h2>🏆 COLLECTION</h2>
+  <div id="collection"></div>
+</section>
+</main>
+
+<script type="module">
+import * as THREE from "three";
+
+const $ = id => document.getElementById(id);
+const get = (key, fallback) => {
+  try{
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : JSON.parse(value);
+  }catch{return fallback}
+};
+const save = (key,value) => localStorage.setItem(key,JSON.stringify(value));
+
+let tasks = get("gameTasks",get("todoTasks",[]));
+let points = get("gamePoints",get("totalPoints",0));
+let xp = get("gameXP",get("totalXP",0));
+let completed = get("gameCompletedCount",get("completedCount",0));
+let collection = get("gameCollection",get("collection",{}));
+let goals = get("pkGoals",0);
+let attempts = get("pkAttempts",0);
+let power = get("pkPower",1);
+let accuracy = get("pkAccuracy",1);
+let curve = get("pkCurve",1);
+
+function persist(){
+  save("gameTasks",tasks);
+  save("gamePoints",points);
+  save("gameXP",xp);
+  save("gameCompletedCount",completed);
+  save("gameCollection",collection);
+  save("pkGoals",goals);
+  save("pkAttempts",attempts);
+  save("pkPower",power);
+  save("pkAccuracy",accuracy);
+  save("pkCurve",curve);
+}
+
+function levelInfo(value){
+  let level=1,remain=value,need=100;
+  while(remain>=need){
+    remain-=need;
+    level++;
+    need=100+(level-1)*10;
+  }
+  return {level,remain,need};
+}
+
+function update(){
+  const info=levelInfo(xp);
+  $("level").textContent=info.level;
+  $("points").textContent=points;
+  $("completed").textContent=completed;
+  $("remaining").textContent=tasks.length;
+  $("xptext").textContent=info.remain+" / "+info.need;
+  $("xpfill").style.width=(info.remain/info.need*100)+"%";
+  $("goals").textContent=goals;
+  $("rate").textContent=attempts?Math.round(goals/attempts*100)+"%":"0%";
+  $("powerLv").textContent=power;
+  $("accuracyLv").textContent=accuracy;
+  $("curveLv").textContent=curve;
+  $("powerBtn").textContent="強化する ("+(power*100)+"P)";
+  $("accuracyBtn").textContent="強化する ("+(accuracy*100)+"P)";
+  $("curveBtn").textContent="強化する ("+(curve*100)+"P)";
+  renderTasks();
+  renderCollection();
+  persist();
+}
+
+function renderTasks(){
+  const list=$("taskList");
+  list.innerHTML="";
+  tasks.forEach((task,index)=>{
+    const row=document.createElement("div");
+    row.className="task";
+    const check=document.createElement("input");
+    check.type="checkbox";
+    check.addEventListener("change",()=>{
+      tasks.splice(index,1);
+      points+=10;
+      xp+=10;
+      completed++;
+      $("message").textContent="タスク完了！ +10ポイント / +10XP";
+      update();
+    });
+    const span=document.createElement("span");
+    span.textContent=task;
+    const del=document.createElement("button");
+    del.className="delete";
+    del.textContent="削除";
+    del.addEventListener("click",()=>{
+      tasks.splice(index,1);
+      update();
+    });
+    row.append(check,span,del);
+    list.append(row);
+  });
+}
+
+$("addTask").onclick=()=>{
+  const value=$("taskInput").value.trim();
+  if(!value)return;
+  tasks.push(value);
+  $("taskInput").value="";
+  $("message").textContent="新しいタスクを追加したよ！";
+  update();
+};
+$("taskInput").addEventListener("keydown",e=>{
+  if(e.key==="Enter")$("addTask").click();
+});
+
+function renderCollection(){
+  const area=$("collection");
+  area.innerHTML="";
+  const entries=Object.entries(collection);
+  if(!entries.length){
+    area.textContent="まだアイテムを持っていません。";
+    return;
+  }
+  entries.forEach(([name,count])=>{
+    const el=document.createElement("div");
+    el.className="item";
+    el.textContent=name+" × "+count;
+    area.append(el);
+  });
+}
+
+function chest(cost,type){
+  if(points<cost){
+    $("loot").textContent="ポイントが足りない！";
+    return;
+  }
+  points-=cost;
+  const pools={
+    normal:["サッカーボール","トレーニングシューズ","スポーツタオル","水筒"],
+    rare:["ゴールドボール","プロ用シューズ","特別ユニフォーム"],
+    legend:["伝説のボール","レジェンドスパイク","黄金のトロフィー"]
+  };
+  const pool=pools[type];
+  const item=pool[Math.floor(Math.random()*pool.length)];
+  collection[item]=(collection[item]||0)+1;
+  $("loot").textContent="🎉 "+item+" を獲得！";
+  update();
+}
+$("normalChest").onclick=()=>chest(50,"normal");
+$("rareChest").onclick=()=>chest(150,"rare");
+$("legendChest").onclick=()=>chest(300,"legend");
+
+function upgrade(name){
+  const cost=window[name]*100;
+  if(points<cost){
+    $("message").textContent="強化に必要なポイントが足りない！";
+    return;
+  }
+  points-=cost;
+  window[name]++;
+  $("message").textContent="能力が強化された！";
+  update();
+}
+$("powerBtn").onclick=()=>upgrade("power");
+$("accuracyBtn").onclick=()=>upgrade("accuracy");
+$("curveBtn").onclick=()=>upgrade("curve");
+
+update();
+
+// -------------------------------
+// 3D FIRST PERSON PENALTY KICK
+// -------------------------------
+
+const container=$("game3d");
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x7b9bb3);
+scene.fog=new THREE.Fog(0x7b9bb3,35,100);
+
+const camera=new THREE.PerspectiveCamera(65,1,0.1,150);
+camera.position.set(0,2.0,8.5);
+camera.lookAt(0,2,-10);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.15;
+container.appendChild(renderer.domElement);
+
+function resize(){
+  const w=container.clientWidth;
+  const h=container.clientHeight;
+  camera.aspect=w/h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w,h);
+}
+window.addEventListener("resize",resize);
+resize();
+
+scene.add(new THREE.HemisphereLight(0xc9e8ff,0x304020,2));
+
+const sun=new THREE.DirectionalLight(0xffffff,2.4);
+sun.position.set(-10,20,10);
+sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+scene.add(sun);
+
+function material(color,roughness=.8,metalness=0){
+  return new THREE.MeshStandardMaterial({color,roughness,metalness});
+}
+function box(w,h,d,x,y,z,mat){
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+  mesh.position.set(x,y,z);
+  mesh.castShadow=true;
+  mesh.receiveShadow=true;
+  scene.add(mesh);
+  return mesh;
+}
+function sphere(r,x,y,z,mat){
+  const mesh=new THREE.Mesh(new THREE.SphereGeometry(r,24,18),mat);
+  mesh.position.set(x,y,z);
+  mesh.castShadow=true;
+  scene.add(mesh);
+  return mesh;
+}
+
+// 芝生
+const grassMat=material(0x277c36);
+box(100,.15,120,0,-.1,-35,grassMat);
+
+// 芝生の縞模様
+for(let i=0;i<10;i++){
+  const stripe=box(10,.012,100,-45+i*10,.001,-35,
+    material(i%2?0x2c873c:0x236f32));
+}
+
+// ペナルティエリアのライン
+const white=material(0xffffff);
+function line(x1,z1,x2,z2){
+  const dx=x2-x1,dz=z2-z1;
+  const length=Math.sqrt(dx*dx+dz*dz);
+  const mesh=box(.045,.025,length,(x1+x2)/2,.025,(z1+z2)/2,white);
+  mesh.rotation.y=Math.atan2(dx,dz);
+}
+line(-20,0,20,0);
+line(-20,0,-20,-16);
+line(20,0,20,-16);
+line(-20,-16,20,-16);
+line(-11,0,-11,-8);
+line(11,0,11,-8);
+line(-11,-8,11,-8);
+
+// ゴール
+const goalZ=-20;
+const goalW=7.32;
+const goalH=2.44;
+const postMat=material(0xffffff,.35,.25);
+const netMat=new THREE.MeshStandardMaterial({
+  color:0xdde9ed,transparent:true,opacity:.25,
+  side:THREE.DoubleSide
+});
+
+// ゴール枠
+box(.16,.16,.16,-goalW/2,goalH,goalZ,postMat);
+box(.16,.16,.16,goalW/2,goalH,goalZ,postMat);
+box(goalW+.16,.16,.16,0,goalH,goalZ,postMat);
+box(.12,goalH,.12,-goalW/2,goalH/2,goalZ,postMat);
+box(.12,goalH,.12,goalW/2,goalH/2,goalZ,postMat);
+
+// ネット
+const net=new THREE.Mesh(
+  new THREE.PlaneGeometry(goalW,goalH),
+  netMat
+);
+net.position.set(0,goalH/2,goalZ-.4);
+scene.add(net);
+
+// ネットの奥行き部分
+box(.08,goalH,.8,-goalW/2,goalH/2,goalZ-.4,netMat);
+box(.08,goalH,.8,goalW/2,goalH/2,goalZ-.4,netMat);
+box(goalW,.08,.8,0,goalH,goalZ-.4,netMat);
+
+// ネットの格子
+const netLineMat=new THREE.LineBasicMaterial({
+  color:0xffffff,transparent:true,opacity:.3
+});
+for(let x=-3.5;x<=3.5;x+=.4){
+  const points=[
+    new THREE.Vector3(x,0,goalZ-.02),
+    new THREE.Vector3(x,goalH,goalZ-.02)
+  ];
+  scene.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(points),netLineMat
+  ));
+}
+for(let y=.2;y<goalH;y+=.3){
+  const points=[
+    new THREE.Vector3(-goalW/2,y,goalZ-.02),
+    new THREE.Vector3(goalW/2,y,goalZ-.02)
+  ];
+  scene.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(points),netLineMat
+  ));
+}
+
+// 観客席
+const standMat=material(0x35485d);
+box(45,5,8,0,3,-27,standMat);
+box(45,5,8,0,3,8,standMat);
+
+// 観客を小さな人型の球で表現
+const crowdColors=[0xe64d4d,0xf0c64b,0x4d9be6,0xe8e8e8,0x46bd8c];
+for(let row=0;row<5;row++){
+  for(let i=0;i<35;i++){
+    const x=-21+i*1.25;
+    const z=-31+row*1.5;
+    const c=crowdColors[(i+row*3)%crowdColors.length];
+    sphere(.16,x,5+row*.12,z,material(c));
+  }
+}
+
+// スタジアム照明
+for(const x of [-22,22]){
+  box(.3,13,.3,x,7,-23,material(0x66717e));
+  const light=new THREE.PointLight(0xffffff,100,35);
+  light.position.set(x,13,-23);
+  scene.add(light);
+}
+
+// キーパー
+const keeper=new THREE.Group();
+scene.add(keeper);
+keeper.position.set(0,0,goalZ+1.2);
+
+const keeperBody=material(0xe7b52b);
+const keeperDark=material(0x172331);
+const keeperSkin=material(0xd8a17e);
+
+const torso=new THREE.Mesh(
+  new THREE.BoxGeometry(.65,.9,.35),keeperBody
+);
+torso.position.y=1.15;
+keeper.add(torso);
+
+const head=sphere(.23,0,1.82,0,keeperSkin);
+keeper.add(head);
+
+const armL=box(.2,.75,.2,-.48,1.25,0,keeperBody);
+const armR=box(.2,.75,.2,.48,1.25,0,keeperBody);
+const legL=box(.24,.75,.25,-.2,.38,0,keeperDark);
+const legR=box(.24,.75,.25,.2,.38,0,keeperDark);
+keeper.add(armL,armR,legL,legR);
+
+// ボール
+const ballMat=material(0xffffff,.45);
+const ball=new THREE.Mesh(
+  new THREE.SphereGeometry(.22,32,24),ballMat
+);
+ball.position.set(0,.23,5);
+ball.castShadow=true;
+scene.add(ball);
+
+// ボールの黒い模様
+const patchMat=material(0x151515);
+const patch=sphere(.075,0,.23,5.19,patchMat);
+
+// 狙い位置をクリックするためのゴール平面
+const aimPlane=new THREE.Mesh(
+  new THREE.PlaneGeometry(goalW,goalH),
+  new THREE.MeshBasicMaterial({
+    transparent:true,opacity:0,side:THREE.DoubleSide
+  })
+);
+aimPlane.position.set(0,goalH/2,goalZ-.08);
+scene.add(aimPlane);
+
+const raycaster=new THREE.Raycaster();
+const mouse=new THREE.Vector2();
+let selectedAim=null;
+let shooting=false;
+let shotStart=0;
+let shotFrom=new THREE.Vector3();
+let shotTo=new THREE.Vector3();
+let shotDuration=1;
+let keeperStart=new THREE.Vector3();
+let keeperTarget=new THREE.Vector3();
+let ballStart=new THREE.Vector3();
+let shotSaved=false;
+let shotScored=false;
+let shotCurve=0;
+
+const marker=new THREE.Mesh(
+  new THREE.RingGeometry(.12,.18,32),
+  new THREE.MeshBasicMaterial({color:0x00ffff,side:THREE.DoubleSide})
+);
+marker.visible=false;
+scene.add(marker);
+
+function setMessage(text){
+  $("message").textContent=text;
+}
+
+renderer.domElement.addEventListener("pointerdown",e=>{
+  if(shooting)return;
+  const rect=renderer.domElement.getBoundingClientRect();
+  mouse.x=((e.clientX-rect.left)/rect.width)*2-1;
+  mouse.y=-((e.clientY-rect.top)/rect.height)*2+1;
+  raycaster.setFromCamera(mouse,camera);
+  const hits=raycaster.intersectObject(aimPlane);
+  if(!hits.length)return;
+  const p=hits[0].point;
+  selectedAim=new THREE.Vector3(
+    THREE.MathUtils.clamp(p.x,-goalW/2+.2,goalW/2-.2),
+    THREE.MathUtils.clamp(p.y,.2,goalH-.2),
+    goalZ
+  );
+  marker.position.copy(selectedAim);
+  marker.position.z=goalZ-.12;
+  marker.rotation.x=0;
+  marker.visible=true;
+  $("aimInfo").textContent=
+    "狙い："+(selectedAim.x<-.8?"左":selectedAim.x>.8?"右":"中央")
+    +" / "+(selectedAim.y>1.7?"上":selectedAim.y<.8?"下":"中段");
+  $("shootBtn").disabled=false;
+  setMessage("狙いを決定！シュートしよう！");
+});
+
+function resetAim(){
+  selectedAim=null;
+  marker.visible=false;
+  $("aimInfo").textContent="狙い：未設定";
+  $("shootBtn").disabled=true;
+}
+$("resetAim").onclick=resetAim;
+
+function shoot(){
+  if(shooting||!selectedAim)return;
+  if(points<10){
+    setMessage("ポイントが足りない！10ポイント必要です。");
+    return;
+  }
+
+  points-=10;
+  attempts++;
+  shooting=true;
+  $("shootBtn").disabled=true;
+
+  ballStart.set(0,.23,5);
+  shotFrom.copy(ballStart);
+
+  const error=(4-accuracy)*.035;
+  shotTo.copy(selectedAim);
+  shotTo.x+=(Math.random()-.5)*error;
+  shotTo.y+=(Math.random()-.5)*error;
+
+  shotDuration=Math.max(.55,1.25-(power-1)*.08);
+  shotStart=performance.now();
+
+  keeperStart.copy(keeper.position);
+  const diveSide=selectedAim.x>=0?1:-1;
+  keeperTarget.set(
+    diveSide*(1.3+Math.random()*1.2),
+    .15,
+    goalZ+1.2
+  );
+
+  const distance=Math.sqrt(
+    selectedAim.x**2+(selectedAim.y-1.2)**2
+  );
+  const saveRadius=Math.max(.55,1.6-(curve-1)*.12);
+  shotSaved=distance<saveRadius && Math.random()>.25;
+  shotScored=!shotSaved;
+
+  shotCurve=(curve-1)*.15*(selectedAim.x>=0?1:-1);
+
+  setMessage("助走開始！シュート！");
+  update();
+}
+
+$("shootBtn").onclick=shoot;
+
+function finishShot(){
+  shooting=false;
+  ball.position.set(0,.23,5);
+  keeper.position.set(0,0,goalZ+1.2);
+  keeper.rotation.set(0,0,0);
+  resetAim();
+
+  if(shotScored){
+    goals++;
+    points+=20;
+    setMessage("⚽ GOAL!! +20ポイント！");
+  }else{
+    setMessage("🧤 キーパーに止められた！");
+  }
+  update();
+}
+
+function animateShot(now){
+  const t=Math.min((now-shotStart)/(shotDuration*1000),1);
+  const smooth=t*t*(3-2*t);
+
+  ball.position.lerpVectors(shotFrom,shotTo,smooth);
+  ball.position.y+=Math.sin(t*Math.PI)*1.3;
+  ball.position.x+=Math.sin(t*Math.PI)*shotCurve;
+
+  ball.rotation.x+=.25;
+  ball.rotation.z+=.2;
+
+  keeper.position.lerpVectors(keeperStart,keeperTarget,smooth);
+  keeper.rotation.z=(selectedAim?.x>=0?-.7:.7)*smooth;
+  keeper.rotation.x=-.2*smooth;
+
+  if(t>=1){
+    if(shotSaved){
+      ball.position.x=keeper.position.x*.7;
+      ball.position.y=1.3;
+      ball.position.z=goalZ+1;
+    }else{
+      ball.position.z=goalZ;
+    }
+    setTimeout(finishShot,500);
+    shooting=false;
+  }
+}
+
+const clock=new THREE.Clock();
+function render(){
+  requestAnimationFrame(render);
+  const dt=clock.getDelta();
+
+  if(shooting){
+    animateShot(performance.now());
+  }else{
+    // 一人称視点のわずかな呼吸・揺れ
+    camera.position.y=2+Math.sin(performance.now()*.0015)*.015;
+  }
+
+  renderer.render(scene,camera);
+}
+render();
+
+setMessage("ゴール内をクリックして狙いを決めよう！");
+</script>
+</body>
+</html>
